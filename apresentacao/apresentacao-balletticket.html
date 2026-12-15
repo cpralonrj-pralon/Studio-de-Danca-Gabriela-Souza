@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apresentação — BalletTicket (Studio Gabriela Souza)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #1C1917;
+      color: #FAF9F7;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: #292524;
+      border-bottom: 1px solid #44403C;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: #B8956A; }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      background: #44403C;
+      color: #FAF9F7;
+      border: 1px solid #57534E;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: #57534E; }
+    .btn-primary { background: #6D2842; border-color: #8B3455; }
+    .btn-primary:hover { background: #823150; }
+    .counter { font-size: 13px; color: #D6D3D1; min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .slide {
+      display: none;
+      width: 100%;
+      max-width: 1360px;
+      aspect-ratio: 16 / 9;
+      background: #FAF9F7;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .slide.active { display: flex; }
+    .slide-image { width: 100%; height: 100%; object-fit: contain; background: #FAF9F7; }
+
+    /* Capa e Encerramento */
+    .cover {
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 56px 68px;
+      background: linear-gradient(135deg, #521C31 0%, #6D2842 58%, #3F1626 100%);
+      color: #FFFFFF;
+    }
+    .cover-badge {
+      display: inline-block;
+      background: rgba(184, 149, 106, 0.25);
+      border: 1px solid #B8956A;
+      color: #F5E6D3;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .cover h1 {
+      font-family: Georgia, serif;
+      font-size: clamp(32px, 4.5vw, 62px);
+      line-height: 1.12;
+      margin: 20px 0 14px;
+    }
+    .cover p { font-size: clamp(15px, 1.6vw, 22px); color: #EADFD3; max-width: 780px; line-height: 1.5; }
+    .cover-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 28px;
+    }
+    .cover-stat {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .cover-stat strong { display: block; font-size: 28px; color: #F5E6D3; }
+    .cover-stat span { font-size: 13px; color: #E7E2DB; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-top: 24px;
+    }
+    .summary-card {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .summary-card h3 { font-size: 17px; color: #F5E6D3; margin-bottom: 8px; }
+    .summary-card p { font-size: 13.5px; color: #F5EFEA; line-height: 1.5; }
+
+    .thumbs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      overflow-x: auto;
+      background: #292524;
+      border-top: 1px solid #44403C;
+    }
+    .thumb {
+      white-space: nowrap;
+      background: #1C1917;
+      color: #D6D3D1;
+      border: 1px solid #44403C;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .thumb.active { background: #6D2842; color: #FFFFFF; border-color: #B8956A; }
+
+    @media print {
+      @page { size: landscape; margin: 0; }
+      body { background: #FFFFFF; }
+      .toolbar, .thumbs { display: none !important; }
+      .stage { display: block; padding: 0; }
+      .slide {
+        display: flex !important;
+        max-width: none;
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>BalletTicket — Apresentação do Sistema (Studio Gabriela Souza)</span>
+    </div>
+    <div class="controls">
+      <button class="btn" id="prevBtn">← Anterior</button>
+      <span class="counter" id="counter">1 / 13</span>
+      <button class="btn" id="nextBtn">Próximo →</button>
+      <button class="btn" id="fsBtn">Tela cheia</button>
+      <button class="btn btn-primary" onclick="window.print()">Salvar / Imprimir PDF</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- Capa -->
+    <section class="slide cover active" data-index="0">
+      <div>
+        <span class="cover-badge">Apresentação Executiva · MVP em Operação</span>
+        <h1>BalletTicket<br/>Bilheteria Digital</h1>
+        <p>Sistema profissional desenvolvido para o <strong>Studio Gabriela Souza</strong> gerenciar a venda de ingressos, o mapa interativo do <strong>Teatro Bangu Shopping</strong>, o controle financeiro e o envio automático de comprovantes por e-mail.</p>
+      </div>
+      <div class="cover-grid">
+        <div class="cover-stat"><strong>532 lugares</strong><span>Planta real (1º e 2º pisos + Camarotes)</span></div>
+        <div class="cover-stat"><strong>Zero duplicidade</strong><span>Lock transacional no PostgreSQL</span></div>
+        <div class="cover-stat"><strong>E-mail + PDF + QR</strong><span>Comprovante automático ao comprador</span></div>
+        <div class="cover-stat"><strong>9 módulos</strong><span>Segurança por perfil e auditoria</span></div>
+      </div>
+    </section>
+
+    
+      <section class="slide" data-index="1">
+        <img src="./slides/slide_01_dashboard.png" alt="Dashboard Gerencial" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="2">
+        <img src="./slides/slide_02_espetaculos.png" alt="Cadastro de Espetáculos" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="3">
+        <img src="./slides/slide_03_mapa_plateia.png" alt="Mapa Interativo — 1º Piso (Plateia + Camarotes)" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="4">
+        <img src="./slides/slide_04_mapa_balcao.png" alt="Mapa Interativo — 2º Piso (Balcão)" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="5">
+        <img src="./slides/slide_05_config_teatro.png" alt="Configuração do Teatro e Planta" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="6">
+        <img src="./slides/slide_06_bilheteria.png" alt="Bilheteria Presencial (PDV)" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="7">
+        <img src="./slides/slide_07_vendas.png" alt="Controle de Vendas" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="8">
+        <img src="./slides/slide_08_comprovante.png" alt="Comprovante de Venda, PDF, E-mail e QR Code" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="9">
+        <img src="./slides/slide_09_financeiro.png" alt="Módulo Financeiro" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="10">
+        <img src="./slides/slide_10_relatorios.png" alt="Relatórios e Exportação Excel (CSV)" class="slide-image" />
+      </section>
+
+      <section class="slide" data-index="11">
+        <img src="./slides/slide_11_configuracoes.png" alt="Configurações, Perfis e Auditoria" class="slide-image" />
+      </section>
+
+    <!-- Encerramento -->
+    <section class="slide cover" data-index="12">
+      <div>
+        <span class="cover-badge">Arquitetura & Evolução</span>
+        <h1>Pronto para o Espetáculo.<br/>Preparado para Escalar.</h1>
+        <p>Construído com Next.js, TypeScript, Tailwind CSS e Supabase (PostgreSQL + Auth + RLS) com foco em confiabilidade operacional no dia do evento.</p>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-card">
+          <h3>Operação Presencial Segura</h3>
+          <p>Substitui o controle manual por mapa interativo em tempo real, vendas presenciais, registro de ingressos físicos históricos e cortesias auditadas.</p>
+        </div>
+        <div class="summary-card">
+          <h3>Experiência Profissional</h3>
+          <p>Cada comprador recebe comprovante HTML + PDF anexado + QR Code no e-mail, reduzindo filas e dúvidas na entrada do teatro.</p>
+        </div>
+        <div class="summary-card">
+          <h3>Pronto para Venda Online</h3>
+          <p>Banco já preparado para checkout online com reserva temporária, PIX/cartão, check-in por QR Code na portaria e expansão multi-escola.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="thumbs"><button class="thumb active" data-goto="0">Capa</button><button class="thumb" data-goto="1">01. Dashboard Gerencial</button><button class="thumb" data-goto="2">02. Cadastro de Espetáculos</button><button class="thumb" data-goto="3">03. Mapa Interativo</button><button class="thumb" data-goto="4">04. Mapa Interativo</button><button class="thumb" data-goto="5">05. Configuração do Teatro e Planta</button><button class="thumb" data-goto="6">06. Bilheteria Presencial (PDV)</button><button class="thumb" data-goto="7">07. Controle de Vendas</button><button class="thumb" data-goto="8">08. Comprovante de Venda, PDF, E-mail e QR Code</button><button class="thumb" data-goto="9">09. Módulo Financeiro</button><button class="thumb" data-goto="10">10. Relatórios e Exportação Excel (CSV)</button><button class="thumb" data-goto="11">11. Configurações, Perfis e Auditoria</button><button class="thumb" data-goto="12">Resumo</button></footer>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const thumbs = Array.from(document.querySelectorAll(".thumb"));
+    const counter = document.getElementById("counter");
+    let current = 0;
+
+    function show(idx) {
+      current = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => s.classList.toggle("active", i === current));
+      thumbs.forEach((t, i) => t.classList.toggle("active", i === current));
+      counter.textContent = (current + 1) + " / " + slides.length;
+      thumbs[current]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+
+    document.getElementById("prevBtn").onclick = () => show(current - 1);
+    document.getElementById("nextBtn").onclick = () => show(current + 1);
+    document.getElementById("fsBtn").onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    };
+    thumbs.forEach((t) => (t.onclick = () => show(Number(t.dataset.goto))));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " ") show(current + 1);
+      if (e.key === "ArrowLeft") show(current - 1);
+    });
+  </script>
+</body>
+</html>
