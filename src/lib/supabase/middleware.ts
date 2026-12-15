@@ -1,6 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getDefaultHomeRoute } from "@/lib/auth/permissions";
 import { sanitizeRedirectPath } from "@/lib/auth/safe-redirect";
+import type { UserRole } from "@/types/domain";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -33,6 +35,16 @@ export async function updateSession(request: NextRequest) {
 
   const isPublicWebsite = pathname === "/" || pathname === "/site" || pathname.startsWith("/site/");
   const isPublic = isPublicWebsite || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+
+  // Website institucional público e Server Actions de autenticação (POST em /login, /esqueci-senha, etc.)
+  // não devem pagar ida extra ao Supabase no middleware nem sofrer redirect 307 em POST
+  if (
+    isPublicWebsite ||
+    pathname.startsWith("/auth/callback") ||
+    (isPublic && request.method !== "GET")
+  ) {
+    return supabaseResponse;
+  }
 
   const hasSupabaseSessionCookie = request.cookies
     .getAll()
@@ -80,11 +92,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Permite /auth/callback executar livremente para trocar code PKCE por sessao
-  if (pathname.startsWith("/auth/callback")) {
-    return supabaseResponse;
-  }
-
   if (!user && !isPublic) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -94,42 +101,21 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user) {
+  // Somente em GET /login com usuário já autenticado consultamos o perfil para redirecionar à home certa.
+  // Nas rotas /admin/* e /portal/*, os próprios Layouts já validam perfil/role com React.cache() sem duplicar queries.
+  if (user && pathname === "/login" && request.method === "GET") {
     const { data: profile } = await supabase
       .from("users")
       .select("role, is_active")
       .eq("id", user.id)
       .maybeSingle();
 
-    const isActiveProfile = Boolean(profile && profile.is_active);
-    const role = profile?.role as string | undefined;
-
-    if (!isActiveProfile) {
-      // Evita loop infinito /login <-> /admin/dashboard para usuario inativo ou sem perfil
-      if (!isPublic) {
-        const loginUrl = request.nextUrl.clone();
-        loginUrl.pathname = "/login";
-        loginUrl.searchParams.set("error", "conta_inativa");
-        return NextResponse.redirect(loginUrl);
-      }
-      return supabaseResponse;
-    }
-
-    const defaultHome = role === "guardian" ? "/portal" : "/admin/dashboard";
-
-    if (pathname === "/login") {
+    if (profile && profile.is_active) {
+      const defaultHome = getDefaultHomeRoute(profile.role as UserRole | undefined);
       const targetUrl = request.nextUrl.clone();
       targetUrl.pathname = defaultHome;
       targetUrl.search = "";
       return NextResponse.redirect(targetUrl);
-    }
-
-    // Isola portal vs admin
-    if (role === "guardian" && pathname.startsWith("/admin")) {
-      const portalUrl = request.nextUrl.clone();
-      portalUrl.pathname = "/portal";
-      portalUrl.search = "";
-      return NextResponse.redirect(portalUrl);
     }
   }
 

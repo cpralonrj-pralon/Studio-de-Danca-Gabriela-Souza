@@ -39,26 +39,94 @@ export async function getDashboardAndFinanceData(
   period: DashboardPeriod = "all"
 ): Promise<DashboardSnapshot> {
   const supabase = await createServerSupabaseClient();
+  const periodStartIso = computePeriodStartIso(period);
 
-  const { data: eventsData } = await supabase
-    .from("events")
-    .select("*")
-    .eq("school_id", schoolId)
-    .order("event_date", { ascending: false });
+  // Busca paginada de vendas reais (sem truncamento de 1.000 linhas)
+  const fetchAllSales = async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rowsAcc: any[] = [];
+    let salesFrom = 0;
+    while (true) {
+      let salesQuery = supabase
+        .from("sales")
+        .select(
+          `
+          id, event_id, sale_type, status, subtotal_cents, total_cents, sold_at,
+          events!inner(name),
+          payments(method, status, amount_cents),
+          sale_items(
+            unit_price_cents,
+            status,
+            seats!inner(
+              seating_rows!inner(
+                venue_floors!inner(name)
+              )
+            )
+          )
+        `
+        )
+        .eq("school_id", schoolId)
+        .order("sold_at", { ascending: false })
+        .range(salesFrom, salesFrom + PAGE_SIZE - 1);
 
-  const events = (eventsData ?? []) as EventRecord[];
-  const targetEventIds = eventId ? [eventId] : events.map((e) => e.id);
+      if (eventId) salesQuery = salesQuery.eq("event_id", eventId);
+      if (periodStartIso) salesQuery = salesQuery.gte("sold_at", periodStartIso);
 
-  // Estoque de ingressos: tenta RPC agregada no PostgreSQL (0005), com fallback paginado (>1.000 linhas)
-  const seatCounts = { total: 0, sold: 0, available: 0, blocked: 0, reserved: 0 };
-  if (targetEventIds.length > 0) {
-    const { data: rpcStats, error: rpcError } = await supabase.rpc("get_event_seat_stats", {
+      const { data: chunk } = await salesQuery;
+      const rows = chunk ?? [];
+      rowsAcc.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+      salesFrom += PAGE_SIZE;
+    }
+    return rowsAcc;
+  };
+
+  // Busca paginada de cortesias
+  const fetchAllComp = async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rowsAcc: any[] = [];
+    let compFrom = 0;
+    while (true) {
+      let compQuery = supabase
+        .from("complimentary_tickets")
+        .select("id, event_id, reference_value_cents, created_at, sales!inner(status, sold_at)")
+        .eq("school_id", schoolId)
+        .range(compFrom, compFrom + PAGE_SIZE - 1);
+
+      if (eventId) compQuery = compQuery.eq("event_id", eventId);
+
+      const { data: chunk } = await compQuery;
+      const rows = chunk ?? [];
+      rowsAcc.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+      compFrom += PAGE_SIZE;
+    }
+    return rowsAcc;
+  };
+
+  // Executa eventos, estatísticas agregadas de assentos, vendas e cortesias EM PARALELO
+  const [eventsRes, rpcStatsRes, allRawSales, allRawComp] = await Promise.all([
+    supabase
+      .from("events")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("event_date", { ascending: false }),
+    supabase.rpc("get_event_seat_stats", {
       p_school_id: schoolId,
       p_event_id: eventId ?? null,
-    });
+    }),
+    fetchAllSales(),
+    fetchAllComp(),
+  ]);
 
-    if (!rpcError && Array.isArray(rpcStats)) {
-      for (const row of rpcStats as Array<{
+  const events = (eventsRes.data ?? []) as EventRecord[];
+  const targetEventIds = eventId ? [eventId] : events.map((e) => e.id);
+
+  // Estoque de ingressos: usa RPC agregada já retornada em paralelo, com fallback paginado (>1.000 linhas)
+  const seatCounts = { total: 0, sold: 0, available: 0, blocked: 0, reserved: 0 };
+  if (targetEventIds.length > 0) {
+    if (!rpcStatsRes.error && Array.isArray(rpcStatsRes.data)) {
+      for (const row of rpcStatsRes.data as Array<{
         total_seats: number;
         sold_seats: number;
         available_seats: number;
@@ -92,65 +160,6 @@ export async function getDashboardAndFinanceData(
         from += PAGE_SIZE;
       }
     }
-  }
-
-  const periodStartIso = computePeriodStartIso(period);
-
-  // Busca paginada de vendas reais (sem truncamento de 1.000 linhas)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allRawSales: any[] = [];
-  let salesFrom = 0;
-  while (true) {
-    let salesQuery = supabase
-      .from("sales")
-      .select(
-        `
-        id, event_id, sale_type, status, subtotal_cents, total_cents, sold_at,
-        events!inner(name),
-        payments(method, status, amount_cents),
-        sale_items(
-          unit_price_cents,
-          status,
-          seats!inner(
-            seating_rows!inner(
-              venue_floors!inner(name)
-            )
-          )
-        )
-      `
-      )
-      .eq("school_id", schoolId)
-      .order("sold_at", { ascending: false })
-      .range(salesFrom, salesFrom + PAGE_SIZE - 1);
-
-    if (eventId) salesQuery = salesQuery.eq("event_id", eventId);
-    if (periodStartIso) salesQuery = salesQuery.gte("sold_at", periodStartIso);
-
-    const { data: chunk } = await salesQuery;
-    const rows = chunk ?? [];
-    allRawSales.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-    salesFrom += PAGE_SIZE;
-  }
-
-  // Busca paginada de cortesias
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allRawComp: any[] = [];
-  let compFrom = 0;
-  while (true) {
-    let compQuery = supabase
-      .from("complimentary_tickets")
-      .select("id, event_id, reference_value_cents, created_at, sales!inner(status, sold_at)")
-      .eq("school_id", schoolId)
-      .range(compFrom, compFrom + PAGE_SIZE - 1);
-
-    if (eventId) compQuery = compQuery.eq("event_id", eventId);
-
-    const { data: chunk } = await compQuery;
-    const rows = chunk ?? [];
-    allRawComp.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-    compFrom += PAGE_SIZE;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

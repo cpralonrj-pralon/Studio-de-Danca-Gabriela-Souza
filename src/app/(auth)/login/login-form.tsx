@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { loginAction } from "@/actions/auth.actions";
+import { getDefaultHomeRoute } from "@/lib/auth/permissions";
 import { sanitizeRedirectPath } from "@/lib/auth/safe-redirect";
 import { loginSchema } from "@/lib/validations/schemas";
+import type { UserRole } from "@/types/domain";
 import { SchoolLogo } from "@/components/brand/school-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,9 +22,9 @@ import type { z } from "zod";
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginForm({ supabaseConfigured }: { supabaseConfigured: boolean }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
 
   const urlError = searchParams.get("error");
   const urlErrorMessage =
@@ -37,18 +39,29 @@ export function LoginForm({ supabaseConfigured }: { supabaseConfigured: boolean 
     defaultValues: { email: "", password: "" },
   });
 
+  const isBusy = form.formState.isSubmitting || redirecting;
+
   async function onSubmit(values: LoginValues) {
+    if (redirecting) return;
     setServerError(null);
-    const res = await loginAction(values);
-    if (!res.success) {
-      setServerError(res.error ?? "Erro ao entrar.");
-      return;
+
+    try {
+      const res = await loginAction(values);
+      if (!res.success) {
+        setServerError(res.error ?? "Erro ao entrar.");
+        return;
+      }
+
+      setRedirecting(true);
+      toast.success("Acesso autorizado! Carregando painel...");
+      const defaultHome = getDefaultHomeRoute(res.data?.role as UserRole | undefined);
+      const nextPath = sanitizeRedirectPath(searchParams.get("redirect"), defaultHome);
+      // Navegação completa garante envio imediato dos novos cookies de sessão sem disputa com router.refresh()
+      window.location.assign(nextPath);
+    } catch {
+      setRedirecting(false);
+      setServerError("Não foi possível conectar ao servidor. Tente novamente em instantes.");
     }
-    toast.success("Acesso autorizado.");
-    const defaultHome = res.data?.role === "guardian" ? "/portal" : "/admin/dashboard";
-    const nextPath = sanitizeRedirectPath(searchParams.get("redirect"), defaultHome);
-    router.push(nextPath);
-    router.refresh();
   }
 
   return (
@@ -138,10 +151,14 @@ export function LoginForm({ supabaseConfigured }: { supabaseConfigured: boolean 
               <Button
                 type="submit"
                 className="w-full"
-                disabled={form.formState.isSubmitting || !supabaseConfigured}
+                disabled={isBusy || !supabaseConfigured}
               >
-                {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Entrar
+                {isBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {redirecting
+                  ? "Abrindo painel..."
+                  : form.formState.isSubmitting
+                    ? "Validando acesso..."
+                    : "Entrar"}
               </Button>
             </form>
           </CardContent>
